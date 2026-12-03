@@ -34,6 +34,7 @@ use Rasuvaeff\PropertyTesting\Classify;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\Property;
 use Rasuvaeff\PropertyTesting\StateMachine\RuleSequence;
+use Rasuvaeff\PropertyTesting\StateMachine\RuleStep;
 use Testo\Assert;
 use Testo\Assert\ExpectNoAssertions;
 use Testo\Codecov\Covers;
@@ -1036,6 +1037,39 @@ final class FakeGatewayCoreTest
             'refunds' => Gen::elements(FakeLedgerMachine::REFUND_POLICIES),
             'sequence' => Gen::rules(FakeLedgerMachine::class, minLength: 0, maxLength: 25),
         ];
+    }
+
+    /**
+     * The same ledger model under swarm testing: each sequence runs a random
+     * subset of the rules, so histories that never refund, never capture or
+     * never replay stop being rare. Kept apart from the property above, whose
+     * coverage gates are calibrated against the uniform mix.
+     *
+     * @param value-of<FakeLedgerMachine::SCENARIOS> $scenario
+     * @param value-of<FakeLedgerMachine::REFUND_POLICIES> $refunds
+     */
+    #[Property(runs: 300)]
+    public function ledgerAgreesWithAProviderModelWhenSomeRulesNeverRun(string $scenario, string $refunds, RuleSequence $sequence): void
+    {
+        $sequence->run(static fn(): FakeLedgerMachine => new FakeLedgerMachine($scenario, $refunds));
+
+        $rules = array_flip(array_map(static fn(RuleStep $step): string => $step->rule, $sequence->steps));
+        $replays = isset($rules['replayLastKeyedCall']) || isset($rules['replayLastMoneyCall']) || isset($rules['replayCreate']);
+
+        // Measured over 3 x 2000 runs (2026-12-03): never refunds 36-39%, never
+        // captures 35-37%, never replays 21-22%; each gate leaves >4 sigma at 300 runs.
+        Classify::cover(!isset($rules['refund']) && !isset($rules['refundOneUnit']), 'never refunds', 24.0);
+        Classify::cover(!isset($rules['capture']) && !isset($rules['overCapture']), 'never captures', 24.0);
+        Classify::cover(\count($rules) > 0 && !$replays, 'never replays', 11.0);
+    }
+
+    /** @return array<string, ArbitraryInterface> */
+    public static function ledgerAgreesWithAProviderModelWhenSomeRulesNeverRunGenerators(): array
+    {
+        $generators = self::ledgerAgreesWithAProviderModelGenerators();
+        $generators['sequence'] = Gen::swarm(Gen::rules(FakeLedgerMachine::class, minLength: 0, maxLength: 25));
+
+        return $generators;
     }
 
     public function rejectsRefundReferenceOfAnotherProvider(): void
