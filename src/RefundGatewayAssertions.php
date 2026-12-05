@@ -48,10 +48,21 @@ final class RefundGatewayAssertions
         $second = self::assertCreateRefund($gateway, $request);
         AttemptAssertions::same($second->refund, $first->refund, 'Refund idempotency key produced another reference');
 
-        $otherKey = self::assertCreateRefund($gateway, self::withKey(request: $request, key: KeyReuseProbe::otherKey($key)));
+        $otherRequest = self::withKey(request: $request, key: KeyReuseProbe::otherKey($key));
+        $otherKey = self::refundUnlessRefused($gateway, $otherRequest);
 
-        if ($otherKey->refund->id === $first->refund->id) {
-            throw new ContractViolationException('A different idempotency key returned the original refund reference');
+        if ($otherKey instanceof RefundAttempt) {
+            AttemptAssertions::refund(
+                attempt: $otherKey,
+                provider: $gateway->provider(),
+                operationId: $otherRequest->operationId,
+                payment: $otherRequest->payment,
+                amount: $otherRequest->amount,
+            );
+
+            if ($otherKey->refund->id === $first->refund->id) {
+                throw new ContractViolationException('A different idempotency key returned the original refund reference');
+            }
         }
 
         self::assertKeyReuseRejected($gateway, $request, $key, $first->requestedAmount);
@@ -91,6 +102,37 @@ final class RefundGatewayAssertions
         }
 
         throw new ContractViolationException('Reusing a refund idempotency key with a different request was accepted');
+    }
+
+    /**
+     * The same refund under another key is a second refund, and a gateway may
+     * have nothing left to give it: the first one took the whole payment, or
+     * more than half of it, or the provider allows one refund per payment.
+     * Such a refusal is a correct answer, so it ends the "different key" half
+     * instead of failing the assertion. What it must never do is come back as
+     * the original refund, and that is checked whenever a refund is created.
+     *
+     * Only an answer counts as a refusal: a network failure, a 5xx, a rate
+     * limit or rejected credentials propagate, as in {@see KeyReuseProbe}.
+     *
+     * A request that exhausts the payment also weakens the key-reuse probe
+     * that follows: with nothing left to refund, a gateway may refuse the
+     * changed request for lack of balance rather than for the reused key, and
+     * the two cannot be told apart. A partial refund of at most half the
+     * refundable balance, at a gateway that allows a second refund, is the
+     * request that exercises every half of the contract.
+     */
+    private static function refundUnlessRefused(
+        PaymentGatewayInterface&RefundGatewayInterface $gateway,
+        CreateRefundRequest $request,
+    ): ?RefundAttempt {
+        $attempt = null;
+
+        KeyReuseProbe::refused(static function () use ($gateway, $request, &$attempt): void {
+            $attempt = $gateway->createRefund($request);
+        });
+
+        return $attempt;
     }
 
     private static function withKey(CreateRefundRequest $request, string $key): CreateRefundRequest

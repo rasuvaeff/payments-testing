@@ -14,6 +14,8 @@ use Rasuvaeff\Payments\OperationId;
 use Rasuvaeff\Payments\PartialRefundCapability;
 use Rasuvaeff\Payments\PaymentOperationRequest;
 use Rasuvaeff\Payments\PaymentState;
+use Rasuvaeff\Payments\RefundFailedException;
+use Rasuvaeff\Payments\RefundState;
 use Rasuvaeff\Payments\RetrieveRefundRequest;
 use Rasuvaeff\PaymentsTesting\CancelGatewayAssertions;
 use Rasuvaeff\PaymentsTesting\CaptureGatewayAssertions;
@@ -29,6 +31,7 @@ use Rasuvaeff\PaymentsTesting\Internal\FakeGatewayCore;
 use Rasuvaeff\PaymentsTesting\RefundGatewayAssertions;
 use Testo\Assert;
 use Testo\Codecov\Covers;
+use Testo\Data\DataProvider;
 use Testo\Expect;
 use Testo\Test;
 
@@ -113,6 +116,47 @@ final class FakeOptionalGatewaysTest
         );
 
         Assert::same($attempt->state, PaymentState::Canceled);
+    }
+
+    /**
+     * The idempotency assertion sends the same refund under a second key.
+     * Each of these gateways correctly has nothing left for it (#17).
+     */
+    #[DataProvider('exhaustingRefundProvider')]
+    public function refundIdempotencyContractHoldsWhenASecondRefundCannotBeMade(?CapabilitySet $capabilities, ?int $amount): void
+    {
+        $gateway = new FakeRefundGateway(new FakeGatewayConfig(capabilities: $capabilities ?? CapabilitySet::of()));
+        $payment = $gateway->createPayment(Fixtures::createPayment())->payment;
+
+        $refund = RefundGatewayAssertions::assertCreateRefundIdempotency(
+            gateway: $gateway,
+            request: new CreateRefundRequest(
+                operationId: new OperationId(value: 'refund-1'),
+                payment: $payment,
+                amount: $amount === null ? null : new Money(minorUnits: $amount, currency: 'EUR'),
+                idempotencyKey: 'refund-key',
+            ),
+        );
+
+        Assert::same($refund->state, RefundState::Succeeded);
+
+        // The premise of the case: this gateway has no second refund to give.
+        Expect::exception(RefundFailedException::class);
+        $gateway->createRefund(new CreateRefundRequest(
+            operationId: new OperationId(value: 'refund-2'),
+            payment: $payment,
+            amount: $amount === null ? null : new Money(minorUnits: $amount, currency: 'EUR'),
+            idempotencyKey: 'another-refund-key',
+        ));
+    }
+
+    /** @return iterable<string, array{CapabilitySet|null, int|null}> */
+    public static function exhaustingRefundProvider(): iterable
+    {
+        yield 'whole payment, no partial refunds' => [null, null];
+        yield 'whole payment, partial refunds' => [CapabilitySet::of(new PartialRefundCapability()), null];
+        yield 'more than half the balance' => [CapabilitySet::of(new PartialRefundCapability()), 700];
+        yield 'one refund per payment' => [CapabilitySet::of(new PartialRefundCapability(maximumRefunds: 1)), 300];
     }
 
     public function refundFakeSatisfiesCreateRetrieveAndIdempotencyContracts(): void

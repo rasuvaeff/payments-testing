@@ -86,6 +86,8 @@ final class FakeGatewayCore
             $request->confirmationMethod->value,
             $request->description,
             $request->metadata,
+            $request->returnUrl,
+            $request->cancelUrl,
         ]);
         $index = ++$this->paymentSequence;
         $saved = $this->saved(operation: 'create', key: $request->idempotencyKey, fingerprint: $fingerprint);
@@ -153,7 +155,7 @@ final class FakeGatewayCore
     public function confirmPayment(PaymentOperationRequest $request): PaymentAttempt
     {
         $stored = $this->payment($request->payment);
-        $fingerprint = $this->fingerprint([$stored->payment->id]);
+        $fingerprint = $this->fingerprint([$stored->payment->id, $request->returnUrl]);
         $saved = $this->saved(operation: 'confirm', key: $request->idempotencyKey, fingerprint: $fingerprint);
 
         if ($saved instanceof PaymentAttempt) {

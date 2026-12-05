@@ -171,6 +171,33 @@ final class PaymentGatewayAssertionsTest
     }
 
     /**
+     * A provider receives the return and cancel URLs, so a probe that drops
+     * them is a different request from the one under test.
+     */
+    public function keepsReturnAndCancelUrlsInEveryCreateProbe(): void
+    {
+        $gateway = new FixtureGateway();
+
+        try {
+            PaymentGatewayAssertions::assertCreatePaymentIdempotency($gateway, new CreatePaymentRequest(
+                operationId: new OperationId('operation-probe'),
+                amount: new Money(100, 'EUR'),
+                idempotencyKey: 'key-probe',
+                returnUrl: 'https://shop.test/return',
+                cancelUrl: 'https://shop.test/cancel',
+            ));
+        } catch (\InvalidArgumentException) {
+            // The double refuses the reuse probe, which is the expected contract.
+        }
+
+        Assert::same(\count($gateway->createRequests), 4);
+        Assert::same(
+            array_map(static fn(CreatePaymentRequest $sent): array => [$sent->returnUrl, $sent->cancelUrl], $gateway->createRequests),
+            array_fill(0, 4, ['https://shop.test/return', 'https://shop.test/cancel']),
+        );
+    }
+
+    /**
      * Pins the probes the assertion issues: replay the same key twice, then a
      * distinct key, then the original key with a changed request. The exact
      * derived values matter — a probe that reused the original key, or an
