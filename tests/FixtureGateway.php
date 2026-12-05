@@ -64,6 +64,13 @@ final class FixtureGateway implements
      */
     public ?\Closure $otherKeyRefund = null;
 
+    /**
+     * Every create request the double received, whole.
+     *
+     * @var list<CreatePaymentRequest>
+     */
+    public array $createRequests = [];
+
     public function __construct(private readonly ?CapabilitySet $capabilities = null) {}
 
     #[\Override]
@@ -83,6 +90,7 @@ final class FixtureGateway implements
     {
         $key = $request->idempotencyKey;
         $this->received[] = [$key, $request->amount->minorUnits];
+        $this->createRequests[] = $request;
         $fingerprint = $request->amount->minorUnits . '|' . $request->amount->currency;
         $seen = $this->idempotency[$key] ?? null;
         if ($seen !== null && $seen !== $fingerprint) {
@@ -190,7 +198,7 @@ final class FixtureGateway implements
         );
     }
 
-    private function refundAttempt(
+    public function refundAttempt(
         OperationId $operationId,
         RefundReference $refund,
         PaymentReference $payment,

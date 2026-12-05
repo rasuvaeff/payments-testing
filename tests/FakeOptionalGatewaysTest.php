@@ -14,6 +14,7 @@ use Rasuvaeff\Payments\OperationId;
 use Rasuvaeff\Payments\PartialRefundCapability;
 use Rasuvaeff\Payments\PaymentOperationRequest;
 use Rasuvaeff\Payments\PaymentState;
+use Rasuvaeff\Payments\RefundFailedException;
 use Rasuvaeff\Payments\RefundState;
 use Rasuvaeff\Payments\RetrieveRefundRequest;
 use Rasuvaeff\PaymentsTesting\CancelGatewayAssertions;
@@ -138,6 +139,15 @@ final class FakeOptionalGatewaysTest
         );
 
         Assert::same($refund->state, RefundState::Succeeded);
+
+        // The premise of the case: this gateway has no second refund to give.
+        Expect::exception(RefundFailedException::class);
+        $gateway->createRefund(new CreateRefundRequest(
+            operationId: new OperationId(value: 'refund-2'),
+            payment: $payment,
+            amount: $amount === null ? null : new Money(minorUnits: $amount, currency: 'EUR'),
+            idempotencyKey: 'another-refund-key',
+        ));
     }
 
     /** @return iterable<string, array{CapabilitySet|null, int|null}> */

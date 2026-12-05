@@ -202,7 +202,7 @@ PaymentGatewayAssertions::assertRetrievePayment($gateway, new RetrievePaymentReq
 | `CancelGatewayAssertions` | `assertCancelPayment()` | Cancel preserves operation id and payment reference |
 | `CancelGatewayAssertions` | `assertCancelPaymentIdempotency()` | Replaying a key returns the same state |
 | `RefundGatewayAssertions` | `assertCreateRefund()` | Refund provider/payment/refund consistency, requested amount preserved |
-| `RefundGatewayAssertions` | `assertCreateRefundIdempotency()` | Replaying a key returns the same refund, a **different** key (derived the same way) starts a new one, and reusing a key with a changed amount is refused. The different key is a second refund of the same amount: a gateway with nothing left for it (a full refund, more than half the balance, one refund per payment) may refuse it, and the assertion accepts that refusal |
+| `RefundGatewayAssertions` | `assertCreateRefundIdempotency()` | Replaying a key returns the same refund, a **different** key (derived the same way) starts a new one, and reusing a key with a changed amount is refused. The different key is a second refund of the same amount: a gateway with nothing left for it (a full refund, more than half the balance, one refund per payment) may refuse it, and the assertion accepts that refusal. Such a request also weakens the key-reuse half (a refusal for lack of balance looks the same as one for the reused key): a partial refund of at most half the balance exercises the whole contract |
 | `RefundGatewayAssertions` | `assertRetrieveRefund()` | Provider consistency, operation id and refund reference preserved |
 
 Capability-specific classes require the intersection type

@@ -24,6 +24,7 @@ use Rasuvaeff\PaymentsTesting\Internal\KeyReuseProbe;
 use Rasuvaeff\PaymentsTesting\RefundGatewayAssertions;
 use Testo\Assert;
 use Testo\Codecov\Covers;
+use Testo\Data\DataProvider;
 use Testo\Expect;
 use Testo\Test;
 
@@ -301,16 +302,62 @@ final class OptionalGatewayAssertionsTest
         RefundGatewayAssertions::assertCreateRefundIdempotency($gateway, $this->keyedRefund());
     }
 
-    public function checksTheRefundCreatedUnderAnotherKey(): void
+    /**
+     * @param \Closure(FixtureGateway, CreateRefundRequest): RefundAttempt $answer
+     */
+    #[DataProvider('malformedOtherKeyRefundProvider')]
+    public function checksTheRefundCreatedUnderAnotherKey(\Closure $answer, string $message): void
     {
         $gateway = new FixtureGateway();
-        $gateway->otherKeyRefund = static fn(): RefundAttempt => $gateway->retrieveRefund(new RetrieveRefundRequest(
-            new OperationId('someone-else'),
-            new RefundReference($gateway->provider(), 'ref_other'),
-        ));
+        $gateway->otherKeyRefund = static fn(CreateRefundRequest $request): RefundAttempt => $answer($gateway, $request);
 
-        Expect::exception(ContractViolationException::class);
+        Expect::exception(ContractViolationException::class)->withMessage($message);
         RefundGatewayAssertions::assertCreateRefundIdempotency($gateway, $this->keyedRefund());
+    }
+
+    /**
+     * Each answer differs from a correct one in a single field.
+     *
+     * @return iterable<string, array{\Closure(FixtureGateway, CreateRefundRequest): RefundAttempt, string}>
+     */
+    public static function malformedOtherKeyRefundProvider(): iterable
+    {
+        yield 'another operation id' => [
+            static fn(FixtureGateway $gateway, CreateRefundRequest $request): RefundAttempt => $gateway->refundAttempt(
+                operationId: new OperationId('someone-else'),
+                refund: new RefundReference($gateway->provider(), 'ref_other'),
+                payment: $request->payment,
+                amount: new Money(25, 'EUR'),
+            ),
+            'Refund attempt did not preserve operation id',
+        ];
+        yield 'another payment' => [
+            static fn(FixtureGateway $gateway, CreateRefundRequest $request): RefundAttempt => $gateway->refundAttempt(
+                operationId: $request->operationId,
+                refund: new RefundReference($gateway->provider(), 'ref_other'),
+                payment: new PaymentReference($gateway->provider(), 'pay_2'),
+                amount: new Money(25, 'EUR'),
+            ),
+            'Refund attempt did not preserve payment reference',
+        ];
+        yield 'another amount' => [
+            static fn(FixtureGateway $gateway, CreateRefundRequest $request): RefundAttempt => $gateway->refundAttempt(
+                operationId: $request->operationId,
+                refund: new RefundReference($gateway->provider(), 'ref_other'),
+                payment: $request->payment,
+                amount: new Money(24, 'EUR'),
+            ),
+            'Refund attempt did not preserve requested amount',
+        ];
+        yield 'the original refund' => [
+            static fn(FixtureGateway $gateway, CreateRefundRequest $request): RefundAttempt => $gateway->refundAttempt(
+                operationId: $request->operationId,
+                refund: new RefundReference($gateway->provider(), 'ref_refund-key'),
+                payment: $request->payment,
+                amount: new Money(25, 'EUR'),
+            ),
+            'A different idempotency key returned the original refund reference',
+        ];
     }
 
     public function refundIdempotencyAssertionRequiresKey(): void

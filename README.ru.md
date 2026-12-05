@@ -206,7 +206,7 @@ PaymentGatewayAssertions::assertRetrievePayment($gateway, new RetrievePaymentReq
 | `CancelGatewayAssertions` | `assertCancelPayment()` | Cancel сохраняет operation id и payment reference |
 | `CancelGatewayAssertions` | `assertCancelPaymentIdempotency()` | Повтор ключа возвращает то же состояние |
 | `RefundGatewayAssertions` | `assertCreateRefund()` | Консистентность provider/payment/refund, сохранение requested amount |
-| `RefundGatewayAssertions` | `assertCreateRefundIdempotency()` | Повтор ключа возвращает тот же возврат, **другой** ключ (выведенный так же) начинает новый, а переиспользование ключа с изменённой суммой отвергается. Другой ключ — это второй возврат той же суммы: шлюз, которому нечего на него отдать (полный возврат, больше половины остатка, один возврат на платёж), вправе отказать, и ассерт такой отказ принимает |
+| `RefundGatewayAssertions` | `assertCreateRefundIdempotency()` | Повтор ключа возвращает тот же возврат, **другой** ключ (выведенный так же) начинает новый, а переиспользование ключа с изменённой суммой отвергается. Другой ключ — это второй возврат той же суммы: шлюз, которому нечего на него отдать (полный возврат, больше половины остатка, один возврат на платёж), вправе отказать, и ассерт такой отказ принимает. Такой запрос ослабляет и проверку переиспользования ключа (отказ из-за нехватки остатка неотличим от отказа из-за ключа): весь контракт проверяет частичный возврат не больше половины остатка |
 | `RefundGatewayAssertions` | `assertRetrieveRefund()` | Консистентность провайдера, сохранение operation id и refund reference |
 
 Capability-специфичные классы требуют intersection-тип

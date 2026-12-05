@@ -114,6 +114,13 @@ final class RefundGatewayAssertions
      *
      * Only an answer counts as a refusal: a network failure, a 5xx, a rate
      * limit or rejected credentials propagate, as in {@see KeyReuseProbe}.
+     *
+     * A request that exhausts the payment also weakens the key-reuse probe
+     * that follows: with nothing left to refund, a gateway may refuse the
+     * changed request for lack of balance rather than for the reused key, and
+     * the two cannot be told apart. A partial refund of at most half the
+     * refundable balance, at a gateway that allows a second refund, is the
+     * request that exercises every half of the contract.
      */
     private static function refundUnlessRefused(
         PaymentGatewayInterface&RefundGatewayInterface $gateway,

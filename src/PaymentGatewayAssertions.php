@@ -104,6 +104,8 @@ final class PaymentGatewayAssertions
             description: $request->description,
             metadata: $request->metadata,
             idempotencyKey: $key,
+            returnUrl: $request->returnUrl,
+            cancelUrl: $request->cancelUrl,
         );
 
         if (KeyReuseProbe::refused(static fn(): PaymentAttempt => $gateway->createPayment($conflicting))) {
@@ -125,6 +127,8 @@ final class PaymentGatewayAssertions
             description: $request->description,
             metadata: $request->metadata,
             idempotencyKey: $key,
+            returnUrl: $request->returnUrl,
+            cancelUrl: $request->cancelUrl,
         );
     }
 
