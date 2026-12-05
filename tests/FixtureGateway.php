@@ -56,6 +56,14 @@ final class FixtureGateway implements
     /** @var array<string, string> */
     private array $refundIdempotency = [];
 
+    /**
+     * Answers the refund the contract assertion sends under its derived
+     * "other" key, in place of the double's own answer.
+     *
+     * @var (\Closure(CreateRefundRequest): RefundAttempt)|null
+     */
+    public ?\Closure $otherKeyRefund = null;
+
     public function __construct(private readonly ?CapabilitySet $capabilities = null) {}
 
     #[\Override]
@@ -124,6 +132,10 @@ final class FixtureGateway implements
         $amount = $request->amount ?? new Money(100, 'EUR');
         $key = $request->idempotencyKey;
         $this->refundsReceived[] = [$key, $amount->minorUnits];
+
+        if ($this->otherKeyRefund instanceof \Closure && $key !== null && str_starts_with($key, 'contract-other-')) {
+            return ($this->otherKeyRefund)($request);
+        }
 
         if ($key !== null) {
             $fingerprint = $amount->minorUnits . '|' . $amount->currency . '|' . $request->reason?->value;

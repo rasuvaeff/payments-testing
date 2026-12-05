@@ -290,6 +290,8 @@ final class FakeGatewayCoreTest
         yield 'confirmation method' => [['confirmationMethod' => ConfirmationMethod::Manual]];
         yield 'description' => [['description' => 'Order 2']];
         yield 'metadata' => [['metadata' => ['order' => '2']]];
+        yield 'return url' => [['returnUrl' => 'https://shop.test/return']];
+        yield 'cancel url' => [['cancelUrl' => 'https://shop.test/cancel']];
     }
 
     public function replaysTheCreateKeyWithEveryFieldTheSame(): void
@@ -644,6 +646,33 @@ final class FakeGatewayCoreTest
         Assert::same($replayed->state, PaymentState::RequiresCapture);
         Assert::same($replayed->operationId->value, 'operation-replay');
         Assert::same($this->stateOf($this->core, $payment), PaymentState::Canceled);
+    }
+
+    /**
+     * A confirmation sends the return URL to the provider, so the same key
+     * with another one is another request.
+     */
+    public function refusesAConfirmKeyReusedWithAnotherReturnUrl(): void
+    {
+        $payment = $this->core->createPayment(new CreatePaymentRequest(
+            operationId: new OperationId(value: 'operation-1'),
+            amount: new Money(minorUnits: 1_200, currency: 'EUR'),
+            paymentMethod: new PaymentMethodReference(id: 'pm_1'),
+            confirmationMethod: ConfirmationMethod::Manual,
+        ))->payment;
+        $confirm = static fn(?string $returnUrl): PaymentOperationRequest => new PaymentOperationRequest(
+            operationId: new OperationId(value: 'confirm-1'),
+            payment: $payment,
+            idempotencyKey: 'confirm-key',
+            returnUrl: $returnUrl,
+        );
+        $first = $this->core->confirmPayment($confirm('https://shop.test/return'));
+        $replayed = $this->core->confirmPayment($confirm('https://shop.test/return'));
+
+        Assert::same($replayed->state, $first->state);
+
+        Expect::exception(IdempotencyConflictException::class)->withMessage('Idempotency key was reused with a different fake request');
+        $this->core->confirmPayment($confirm(null));
     }
 
     public function replayedCaptureReturnsTheSavedResponse(): void

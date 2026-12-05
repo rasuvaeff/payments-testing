@@ -11,8 +11,11 @@ use Rasuvaeff\Payments\OperationId;
 use Rasuvaeff\Payments\PaymentOperationRequest;
 use Rasuvaeff\Payments\PaymentProvider;
 use Rasuvaeff\Payments\PaymentReference;
+use Rasuvaeff\Payments\RefundAttempt;
+use Rasuvaeff\Payments\RefundFailedException;
 use Rasuvaeff\Payments\RefundReference;
 use Rasuvaeff\Payments\RetrieveRefundRequest;
+use Rasuvaeff\Payments\ServerException;
 use Rasuvaeff\PaymentsTesting\CancelGatewayAssertions;
 use Rasuvaeff\PaymentsTesting\CaptureGatewayAssertions;
 use Rasuvaeff\PaymentsTesting\ConfirmGatewayAssertions;
@@ -265,6 +268,49 @@ final class OptionalGatewayAssertionsTest
                 idempotencyKey: 'refund-key',
             ),
         );
+    }
+
+    /**
+     * The same refund under another key is a second refund. A gateway that
+     * has nothing left to refund — a full refund, more than half the balance,
+     * one refund per payment — answers it with a refusal, and that is not a
+     * contract violation (#17). The key-reuse probe still runs.
+     */
+    public function acceptsAGatewayThatRefusesTheSecondRefund(): void
+    {
+        $gateway = new FixtureGateway();
+        $gateway->otherKeyRefund = static fn(): never => throw new RefundFailedException('No refundable balance left');
+
+        $refund = RefundGatewayAssertions::assertCreateRefundIdempotency($gateway, $this->keyedRefund());
+
+        Assert::same($refund->refund->id, 'ref_refund-key');
+        Assert::same(array_column($gateway->refundsReceived, 0), [
+            'refund-key',
+            'refund-key',
+            'contract-other-92d8334b701afc93',
+            'refund-key',
+        ]);
+    }
+
+    public function leavesAnOutageDuringTheSecondRefundInconclusive(): void
+    {
+        $gateway = new FixtureGateway();
+        $gateway->otherKeyRefund = static fn(): never => throw new ServerException('Provider is down');
+
+        Expect::exception(ServerException::class)->withMessage('Provider is down');
+        RefundGatewayAssertions::assertCreateRefundIdempotency($gateway, $this->keyedRefund());
+    }
+
+    public function checksTheRefundCreatedUnderAnotherKey(): void
+    {
+        $gateway = new FixtureGateway();
+        $gateway->otherKeyRefund = static fn(): RefundAttempt => $gateway->retrieveRefund(new RetrieveRefundRequest(
+            new OperationId('someone-else'),
+            new RefundReference($gateway->provider(), 'ref_other'),
+        ));
+
+        Expect::exception(ContractViolationException::class);
+        RefundGatewayAssertions::assertCreateRefundIdempotency($gateway, $this->keyedRefund());
     }
 
     public function refundIdempotencyAssertionRequiresKey(): void
