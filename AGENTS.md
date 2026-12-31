@@ -20,6 +20,12 @@ adapter breaks the contract.
 2. **No suppressions.** Fix Psalm findings at their source.
 3. **Optional interfaces stay truthful.** The base fake must never implement capture, confirm, cancel or refund implicitly, and the assertions must catch a gateway that advertises a capability it does not implement.
 4. **Preserve the public contract.** Update both README files, llms.txt and tests with API changes.
+- **CI steps live in [`rasuvaeff/ci`](https://github.com/rasuvaeff/ci).** The
+  workflows here keep the jobs, their names and the PHP matrix, and call
+  `rasuvaeff/ci/<action>@v1`. Fix a step there, not here. Job names are
+  required checks and `release.yml` looks them up: do not rename them. Any
+  other `uses:` must reference a 40-char commit SHA with a `# vN` comment.
+  Verify with `zizmor --persona=auditor .github/`.
 
 ## Commands
 
